@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -42,10 +42,36 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
 
   const downloadResumableRef = useRef<FileSystem.DownloadResumable | null>(null);
 
-  // Reset state when modal opens or closes
+  const formatSize = (bytes: number) => {
+    if (!bytes || bytes <= 0) return '';
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const handleCancelDownload = useCallback(async () => {
+    if (downloadResumableRef.current) {
+      try {
+        await downloadResumableRef.current.cancelAsync();
+      } catch (_) {}
+      downloadResumableRef.current = null;
+    }
+    setDownloadStatus('idle');
+    setDownloadProgress(0);
+  }, []);
+
+  const handleClose = useCallback(() => {
+    handleCancelDownload();
+    onClose();
+  }, [handleCancelDownload, onClose]);
+
+  // Reset state when modal closes
   useEffect(() => {
     if (!visible) {
-      handleCancelDownload();
+      if (downloadResumableRef.current) {
+        try {
+          downloadResumableRef.current.cancelAsync().catch(() => {});
+        } catch (_) {}
+        downloadResumableRef.current = null;
+      }
       setDownloadStatus('idle');
       setDownloadProgress(0);
       setDownloadedBytes(0);
@@ -55,27 +81,6 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
   }, [visible]);
 
   if (!updateInfo) return null;
-
-  const formatSize = (bytes: number) => {
-    if (!bytes || bytes <= 0) return '';
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
-
-  const handleCancelDownload = async () => {
-    if (downloadResumableRef.current) {
-      try {
-        await downloadResumableRef.current.cancelAsync();
-      } catch (_) {}
-      downloadResumableRef.current = null;
-    }
-    setDownloadStatus('idle');
-    setDownloadProgress(0);
-  };
-
-  const handleClose = () => {
-    handleCancelDownload();
-    onClose();
-  };
 
   const installApk = async (fileUri: string) => {
     if (Platform.OS !== 'android') {
@@ -130,7 +135,13 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
 
       // Check if file is already downloaded and valid
       const existingInfo = await FileSystem.getInfoAsync(targetFileUri).catch(() => null);
-      if (existingInfo && existingInfo.exists && existingInfo.size && updateInfo.fileSize && existingInfo.size === updateInfo.fileSize) {
+      if (
+        existingInfo &&
+        existingInfo.exists &&
+        existingInfo.size &&
+        updateInfo.fileSize &&
+        existingInfo.size === updateInfo.fileSize
+      ) {
         setDownloadStatus('completed');
         setDownloadedFileUri(targetFileUri);
         setDownloadProgress(1);
@@ -242,8 +253,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
             </View>
             <Text style={styles.bannerTitle}>
               {downloadStatus === 'completed'
-                ? (language === 'zh' ? '安装包已就绪' : 'Update Ready')
-                : (language === 'zh' ? '发现新版本' : 'New Version Available')}
+                ? language === 'zh'
+                  ? '安装包已就绪'
+                  : 'Update Ready'
+                : language === 'zh'
+                ? '发现新版本'
+                : 'New Version Available'}
             </Text>
             <View style={styles.versionBadge}>
               <Text style={styles.versionBadgeText}>
@@ -314,7 +329,9 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
                   <Text style={[styles.progressSub, { color: palette.onSurfaceVariant }]}>
                     {downloadedBytes > 0
                       ? `${formatSize(downloadedBytes)} / ${formatSize(totalBytes || updateInfo.fileSize)}`
-                      : (language === 'zh' ? '正在建立连接...' : 'Connecting...')}
+                      : language === 'zh'
+                      ? '正在建立连接...'
+                      : 'Connecting...'}
                   </Text>
                   <TouchableOpacity
                     onPress={handleCancelDownload}
@@ -416,7 +433,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
 
           {/* Footer Actions */}
           <View style={styles.footer}>
-            {/* Cancel / Later Button - Always accessible! */}
+            {/* Cancel / Later Button */}
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={handleClose}
@@ -424,8 +441,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
             >
               <Text style={[styles.cancelBtnText, { color: palette.onSurfaceVariant }]}>
                 {downloadStatus === 'downloading'
-                  ? (language === 'zh' ? '取消下载' : 'Cancel')
-                  : (language === 'zh' ? '稍后更新' : 'Later')}
+                  ? language === 'zh'
+                    ? '取消下载'
+                    : 'Cancel'
+                  : language === 'zh'
+                  ? '稍后更新'
+                  : 'Later'}
               </Text>
             </TouchableOpacity>
 
@@ -473,8 +494,12 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, updateInfo, o
                 <Icon name="download" size={18} color="#ffffff" />
                 <Text style={styles.downloadBtnText}>
                   {Platform.OS === 'web'
-                    ? (language === 'zh' ? '立即下载' : 'Download Now')
-                    : (language === 'zh' ? '应用内下载更新' : 'Download Update')}
+                    ? language === 'zh'
+                      ? '立即下载'
+                      : 'Download Now'
+                    : language === 'zh'
+                    ? '应用内下载更新'
+                    : 'Download Update'}
                 </Text>
               </TouchableOpacity>
             )}
