@@ -94,6 +94,8 @@ def sync_version_info(bump=False, target_code=None, target_name=None):
             app_data = json.load(f)
         if 'expo' in app_data:
             app_data['expo']['version'] = version_name
+            if 'android' in app_data['expo']:
+                app_data['expo']['android']['versionCode'] = version_code
         with open(APP_JSON_PATH, 'w', encoding='utf-8') as f:
             json.dump(app_data, f, indent=2)
 
@@ -153,8 +155,8 @@ def build_production_bundle():
         print("✅ Release APK build complete and copied.")
 
 def main():
-    bump = '--bump' in sys.argv
-    do_build = '--build' in sys.argv
+    bump = '--no-bump' not in sys.argv
+    do_build = '--no-build' not in sys.argv
     
     changelog = '✨ Mimir Authenticator 企业级双因素身份验证器\n- 支持 TOTP/HOTP 实时双因素验证码生成\n- 支持应用内下载更新进度展示并自动调用系统安装器安装\n- 支持 D1 数据库端到端加密云同步与本地离线保险库\n- 支持 JSON 备份导入/导出及批量扫码\n- 支持全局自定义多主题色与深色模式'
     for i, arg in enumerate(sys.argv):
