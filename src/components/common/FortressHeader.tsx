@@ -1,5 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Modal, ScrollView, Platform, Linking, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Image,
+  Modal,
+  ScrollView,
+  Platform,
+  Linking,
+  ActivityIndicator,
+  useWindowDimensions,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
@@ -18,6 +31,9 @@ interface FortressHeaderProps {
 
 export const FortressHeader: React.FC<FortressHeaderProps> = ({ onOpenAddModal, onOpenImportExport }) => {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
+
   const user = useAuthStore((s) => s.user);
   const lockVault = useAuthStore((s) => s.lockVault);
   const searchQuery = useTokenStore((s) => s.searchQuery);
@@ -65,7 +81,7 @@ export const FortressHeader: React.FC<FortressHeaderProps> = ({ onOpenAddModal, 
 
   return (
     <View style={[styles.headerContainer, { backgroundColor: palette.surface, borderColor: palette.surfaceVariant }]}>
-      {/* Mobile Brand Top Row */}
+      {/* Mobile & Desktop Brand Top Row */}
       <View style={styles.topRow}>
         <View style={styles.brandGroup}>
           <View style={[styles.shieldIconWrapper, { backgroundColor: palette.primaryContainer }]}>
@@ -183,88 +199,195 @@ export const FortressHeader: React.FC<FortressHeaderProps> = ({ onOpenAddModal, 
         </View>
       </View>
 
-      {/* Search Input Bar + Refresh List + Import/Export + Add Token Button */}
-      <View style={styles.searchBarRow}>
-        <View
-          style={[
-            styles.searchContainer,
-            {
-              backgroundColor: palette.surfaceContainer,
-              borderColor: palette.outlineVariant,
-            },
-          ]}
-        >
-          <Icon name="search" size={20} color={palette.onSurfaceVariant} style={styles.searchIcon} />
-          <TextInput
-            style={[styles.searchInput, { color: palette.onSurface }]}
-            placeholder={t('searchPlaceholder', language)}
-            placeholderTextColor={palette.onSurfaceVariant}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Icon name="close" size={18} color={palette.onSurfaceVariant} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Refresh List Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={refreshTokens}
-          disabled={isRefreshing}
-          style={[
-            styles.refreshListBtn,
-            {
-              backgroundColor: palette.secondaryContainer,
-              borderColor: palette.outlineVariant,
-            },
-          ]}
-        >
-          {isRefreshing ? (
-            <ActivityIndicator size="small" color={palette.onSecondaryContainer} />
-          ) : (
-            <Icon name="refresh" size={16} color={palette.onSecondaryContainer} />
-          )}
-          <Text style={[styles.refreshListBtnText, { color: palette.onSecondaryContainer }]}>
-            {language === 'zh' ? '刷新列表' : 'Refresh List'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Import & Export Button */}
-        {onOpenImportExport && (
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={onOpenImportExport}
+      {/* Responsive Search & Action Buttons Layout */}
+      {isDesktop ? (
+        /* Desktop: Search Bar on Left (flex: 1), Action buttons on Right */
+        <View style={styles.desktopActionBarRow}>
+          <View
             style={[
-              styles.refreshListBtn,
+              styles.desktopSearchContainer,
               {
-                backgroundColor: palette.surfaceContainerLow,
+                backgroundColor: palette.surfaceContainer,
                 borderColor: palette.outlineVariant,
               },
             ]}
           >
-            <Icon name="import_export" size={16} color={palette.onSurface} />
-            <Text style={[styles.refreshListBtnText, { color: palette.onSurface }]}>
-              {language === 'zh' ? '导入/导出' : 'Backup'}
-            </Text>
-          </TouchableOpacity>
-        )}
+            <Icon name="search" size={20} color={palette.onSurfaceVariant} style={styles.searchIcon} />
+            <TextInput
+              style={[styles.desktopSearchInput, { color: palette.onSurface }]}
+              placeholder={t('searchPlaceholder', language)}
+              placeholderTextColor={palette.onSurfaceVariant}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              clearButtonMode="while-editing"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearchQuery('')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{ padding: 4 }}
+              >
+                <Icon name="close" size={18} color={palette.onSurfaceVariant} />
+              </TouchableOpacity>
+            )}
+          </View>
 
-        {/* Add Token Button */}
-        <TouchableOpacity
-          activeOpacity={0.85}
-          onPress={onOpenAddModal}
-          style={[styles.addTokenBtn, { backgroundColor: palette.primary }]}
-        >
-          <Icon name="add" size={18} color="#ffffff" />
-          <Text style={styles.addTokenBtnText}>
-            {language === 'zh' ? '新增密钥' : 'Add Token'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+          {/* Desktop Action Buttons Group */}
+          <View style={styles.desktopButtonsGroup}>
+            {/* Refresh List Button */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={refreshTokens}
+              disabled={isRefreshing}
+              style={[
+                styles.desktopActionBtn,
+                {
+                  backgroundColor: palette.secondaryContainer,
+                  borderColor: palette.outlineVariant,
+                },
+              ]}
+            >
+              {isRefreshing ? (
+                <ActivityIndicator size="small" color={palette.onSecondaryContainer} />
+              ) : (
+                <Icon name="refresh" size={16} color={palette.onSecondaryContainer} />
+              )}
+              <Text style={[styles.desktopActionBtnText, { color: palette.onSecondaryContainer }]}>
+                {language === 'zh' ? '刷新列表' : 'Refresh List'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Import & Export Button */}
+            {onOpenImportExport && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={onOpenImportExport}
+                style={[
+                  styles.desktopActionBtn,
+                  {
+                    backgroundColor: palette.surfaceContainerLow,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Icon name="import_export" size={16} color={palette.onSurface} />
+                <Text style={[styles.desktopActionBtnText, { color: palette.onSurface }]}>
+                  {language === 'zh' ? '导入/导出' : 'Backup'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Add Token Button */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onOpenAddModal}
+              style={[styles.desktopAddTokenBtn, { backgroundColor: palette.primary }]}
+            >
+              <Icon name="add" size={18} color="#ffffff" />
+              <Text style={styles.desktopAddTokenBtnText}>
+                {language === 'zh' ? '新增密钥' : 'Add Token'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        /* Mobile: Top Row Action Buttons, Bottom Row Full-Width Search Bar */
+        <View style={styles.mobileSection}>
+          {/* Row 1: Action Buttons (刷新列表 / 导入导出 / 新增密钥) */}
+          <View style={styles.mobileButtonsRow}>
+            {/* Refresh List Button */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={refreshTokens}
+              disabled={isRefreshing}
+              style={[
+                styles.mobileActionBtn,
+                {
+                  backgroundColor: palette.secondaryContainer,
+                  borderColor: palette.outlineVariant,
+                },
+              ]}
+            >
+              {isRefreshing ? (
+                <ActivityIndicator size="small" color={palette.onSecondaryContainer} />
+              ) : (
+                <Icon name="refresh" size={15} color={palette.onSecondaryContainer} />
+              )}
+              <Text
+                numberOfLines={1}
+                style={[styles.mobileActionBtnText, { color: palette.onSecondaryContainer }]}
+              >
+                {language === 'zh' ? '刷新列表' : 'Refresh'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Import & Export Button */}
+            {onOpenImportExport && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={onOpenImportExport}
+                style={[
+                  styles.mobileActionBtn,
+                  {
+                    backgroundColor: palette.surfaceContainerLow,
+                    borderColor: palette.outlineVariant,
+                  },
+                ]}
+              >
+                <Icon name="import_export" size={15} color={palette.onSurface} />
+                <Text
+                  numberOfLines={1}
+                  style={[styles.mobileActionBtnText, { color: palette.onSurface }]}
+                >
+                  {language === 'zh' ? '导入/导出' : 'Backup'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Add Token Button */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onOpenAddModal}
+              style={[styles.mobileAddTokenBtn, { backgroundColor: palette.primary }]}
+            >
+              <Icon name="add" size={16} color="#ffffff" />
+              <Text numberOfLines={1} style={styles.mobileAddTokenBtnText}>
+                {language === 'zh' ? '新增密钥' : 'Add Token'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Row 2: Full-width Search Input placed directly BELOW the action buttons */}
+          <View
+            style={[
+              styles.mobileSearchContainer,
+              {
+                backgroundColor: palette.surfaceContainer,
+                borderColor: palette.outlineVariant,
+              },
+            ]}
+          >
+            <Icon name="search" size={18} color={palette.onSurfaceVariant} style={styles.searchIcon} />
+            <TextInput
+              style={[styles.mobileSearchInput, { color: palette.onSurface }]}
+              placeholder={t('searchPlaceholder', language)}
+              placeholderTextColor={palette.onSurfaceVariant}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              clearButtonMode="while-editing"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearchQuery('')}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={{ padding: 4 }}
+              >
+                <Icon name="close" size={16} color={palette.onSurfaceVariant} />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
 
       {/* Theme Color Picker Modal */}
       <Modal
@@ -418,51 +541,56 @@ const styles = StyleSheet.create({
     height: '100%',
     resizeMode: 'cover',
   },
-  searchBarRow: {
+
+  /* Desktop layout styles */
+  desktopActionBarRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     width: '100%',
   },
-  searchContainer: {
+  desktopSearchContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    height: 42,
     borderRadius: 9999,
     borderWidth: 1,
   },
-  searchIcon: {
-    marginRight: 8,
-  },
-  searchInput: {
+  desktopSearchInput: {
     flex: 1,
     fontFamily: 'Inter, system-ui, sans-serif',
     fontSize: 14,
-    paddingVertical: 2,
+    height: '100%',
+    paddingVertical: 0,
   },
-  refreshListBtn: {
+  desktopButtonsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  desktopActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    height: 42,
     borderRadius: 9999,
     borderWidth: 1,
     cursor: 'pointer',
   },
-  refreshListBtnText: {
+  desktopActionBtnText: {
     fontFamily: 'Inter, system-ui, sans-serif',
     fontSize: 13,
     fontWeight: '700',
   },
-  addTokenBtn: {
+  desktopAddTokenBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    height: 42,
     borderRadius: 9999,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -471,12 +599,82 @@ const styles = StyleSheet.create({
     elevation: 2,
     cursor: 'pointer',
   },
-  addTokenBtnText: {
+  desktopAddTokenBtnText: {
     color: '#ffffff',
     fontFamily: 'Inter, system-ui, sans-serif',
     fontSize: 13,
     fontWeight: '700',
   },
+
+  /* Mobile layout styles */
+  mobileSection: {
+    width: '100%',
+    gap: 10,
+  },
+  mobileButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+  },
+  mobileActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  mobileActionBtnText: {
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  mobileAddTokenBtn: {
+    flex: 1.1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    height: 38,
+    borderRadius: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  mobileAddTokenBtnText: {
+    color: '#ffffff',
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  mobileSearchContainer: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  mobileSearchInput: {
+    flex: 1,
+    fontFamily: 'Inter, system-ui, sans-serif',
+    fontSize: 14,
+    height: '100%',
+    paddingVertical: 0,
+  },
+
+  searchIcon: {
+    marginRight: 8,
+  },
+
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.4)',

@@ -22,16 +22,25 @@ UPDATE_CHECKER_PATH = os.path.join(PROJECT_ROOT, 'src/utils/updateChecker.ts')
 
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 
-def make_request(url, data=None, headers=None, method=None):
+def make_request(url, data=None, headers=None, method=None, timeout=60, retries=3):
     all_headers = {**HEADERS}
     if headers:
         all_headers.update(headers)
     req = urllib.request.Request(url, data=data, headers=all_headers, method=method)
-    try:
-        with urllib.request.urlopen(req) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as e:
-        return e.code, e.read()
+    
+    last_err = None
+    for attempt in range(1, retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+        except Exception as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(1.5 * attempt)
+            else:
+                raise last_err
 
 def calc_md5(file_path):
     h = hashlib.md5()
