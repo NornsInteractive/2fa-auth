@@ -39,29 +39,42 @@ export const useProviderStore = create<ProviderState>((set, get) => ({
     set({ currentUserId: activeUserId || null });
 
     const storageKey = getProviderStorageKey(activeUserId);
-    let saved = await storage.get<Provider[]>(storageKey, []);
+    const saved = await storage.get<Provider[]>(storageKey, []);
 
-    // Try fetch remote providers
+    // 1. Immediately set local cached providers
+    if (saved && saved.length > 0) {
+      const customOnes = saved.filter((p) => !DEFAULT_PROVIDERS.some((d) => d.id === p.id));
+      const merged = [...DEFAULT_PROVIDERS, ...customOnes];
+      set({ providers: merged });
+    } else {
+      set({ providers: DEFAULT_PROVIDERS });
+    }
+
+    // 2. Fetch remote in background and only update if inconsistent
     if (activeUserId) {
       try {
         const res = await fetchEncrypted(getApiUrl(`/api/providers?userId=${activeUserId}`));
         if (res.ok) {
           const remoteProviders = await res.json();
           if (Array.isArray(remoteProviders) && remoteProviders.length > 0) {
-            saved = remoteProviders;
+            const customOnes = remoteProviders.filter((p: any) => !DEFAULT_PROVIDERS.some((d) => d.id === p.id));
+            const merged = [...DEFAULT_PROVIDERS, ...customOnes];
+            
+            const current = get().providers;
+            const isDifferent =
+              merged.length !== current.length ||
+              merged.some((mp, idx) => {
+                const cp = current[idx];
+                return !cp || mp.id !== cp.id || mp.name !== cp.name || mp.icon !== cp.icon || mp.color !== cp.color;
+              });
+
+            if (isDifferent) {
+              set({ providers: merged });
+              await storage.set(storageKey, merged);
+            }
           }
         }
       } catch (_) {}
-    }
-
-    if (saved && saved.length > 0) {
-      const customOnes = saved.filter((p) => !DEFAULT_PROVIDERS.some((d) => d.id === p.id));
-      const merged = [...DEFAULT_PROVIDERS, ...customOnes];
-      set({ providers: merged });
-      await storage.set(storageKey, merged);
-    } else {
-      set({ providers: DEFAULT_PROVIDERS });
-      await storage.set(storageKey, DEFAULT_PROVIDERS);
     }
   },
 

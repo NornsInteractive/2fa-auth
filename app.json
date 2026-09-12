@@ -2,7 +2,7 @@
   "expo": {
     "name": "Mimir",
     "slug": "mimir-2fa-auth",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,7 +21,7 @@
         "backgroundColor": "#ffffff"
       },
       "package": "com.anonymous.mimir2faauth",
-      "versionCode": 5
+      "versionCode": 6
     },
     "web": {
       "bundler": "metro",

@@ -94,29 +94,42 @@ export const useCategoryStore = create<CategoryState>((set, get) => ({
     set({ currentUserId: activeUserId || null });
 
     const storageKey = getCategoryStorageKey(activeUserId);
-    let saved = await storage.get<Category[]>(storageKey, []);
+    const saved = await storage.get<Category[]>(storageKey, []);
 
-    // Try fetch remote
+    // 1. Immediately set local cached categories
+    if (saved && saved.length > 0) {
+      const hasAll = saved.some((c) => c.id === 'all');
+      const merged = hasAll ? saved : [DEFAULT_CATEGORIES[0], ...saved];
+      set({ categories: merged });
+    } else {
+      set({ categories: DEFAULT_CATEGORIES });
+    }
+
+    // 2. Fetch remote in background and only update if inconsistent
     if (activeUserId) {
       try {
         const res = await fetchEncrypted(getApiUrl(`/api/categories?userId=${activeUserId}`));
         if (res.ok) {
           const remoteCats = await res.json();
           if (Array.isArray(remoteCats) && remoteCats.length > 0) {
-            saved = remoteCats;
+            const hasAll = remoteCats.some((c: any) => c.id === 'all');
+            const merged = hasAll ? remoteCats : [DEFAULT_CATEGORIES[0], ...remoteCats];
+            
+            const current = get().categories;
+            const isDifferent =
+              merged.length !== current.length ||
+              merged.some((mc, idx) => {
+                const cc = current[idx];
+                return !cc || mc.id !== cc.id || mc.name !== cc.name || mc.icon !== cc.icon || mc.color !== cc.color;
+              });
+
+            if (isDifferent) {
+              set({ categories: merged });
+              await storage.set(storageKey, merged);
+            }
           }
         }
       } catch (_) {}
-    }
-
-    if (saved && saved.length > 0) {
-      const hasAll = saved.some((c) => c.id === 'all');
-      const merged = hasAll ? saved : [DEFAULT_CATEGORIES[0], ...saved];
-      set({ categories: merged });
-      await storage.set(storageKey, merged);
-    } else {
-      set({ categories: DEFAULT_CATEGORIES });
-      await storage.set(storageKey, DEFAULT_CATEGORIES);
     }
   },
 }));

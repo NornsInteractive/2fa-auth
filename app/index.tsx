@@ -72,6 +72,13 @@ export default function HomeScreen() {
     }
   }, [isAuthReady, isAuthenticated, user]);
 
+  const loadTokens = useTokenStore((s) => s.loadTokens);
+  useEffect(() => {
+    if (user?.id && useTokenStore.getState().currentUserId !== user.id) {
+      loadTokens(user.id);
+    }
+  }, [user?.id]);
+
   const syncIntervalSeconds = useSettingsStore((s) => s.syncIntervalSeconds);
   const refreshTokens = useTokenStore((s) => s.refreshTokens);
 

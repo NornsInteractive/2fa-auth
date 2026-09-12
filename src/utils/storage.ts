@@ -1,6 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const storage = {
+  /**
+   * Synchronous get from localStorage on Web environment for instant state hydration.
+   * On native platforms, falls back to defaultValue.
+   */
+  getSync<T>(key: string, defaultValue: T): T {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        const val = window.localStorage.getItem(key);
+        return val ? (JSON.parse(val) as T) : defaultValue;
+      }
+    } catch {
+      return defaultValue;
+    }
+    return defaultValue;
+  },
+
   async get<T>(key: string, defaultValue: T): Promise<T> {
     try {
       const val = await AsyncStorage.getItem(key);

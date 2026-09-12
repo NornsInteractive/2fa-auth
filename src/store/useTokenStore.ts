@@ -26,21 +26,21 @@ interface TokenState {
   resetToDefault: () => Promise<void>;
 }
 
-const getTokenStorageKey = (userId?: string | null) =>
+export const getTokenStorageKey = (userId?: string | null) =>
   userId ? `fortress_tokens_user_${userId}` : 'fortress_tokens_guest';
 
-const normalizeToken = (t: any): Token => ({
-  id: t.id,
-  userId: t.userId || t.user_id || '',
-  categoryId: t.categoryId || t.category_id || 'all',
-  issuer: t.issuer || '',
-  accountName: t.accountName || t.account_name || '',
-  secretKey: t.secretKey || t.secret_key || '',
+export const normalizeToken = (t: any): Token => ({
+  id: String(t.id || ''),
+  userId: String(t.userId || t.user_id || ''),
+  categoryId: String(t.categoryId || t.category_id || 'all'),
+  issuer: String(t.issuer || ''),
+  accountName: String(t.accountName || t.account_name || ''),
+  secretKey: String(t.secretKey || t.secret_key || '').trim().toUpperCase().replace(/\s/g, ''),
   algorithm: t.algorithm || 'SHA1',
-  digits: t.digits || 6,
-  period: t.period || 30,
+  digits: Number(t.digits) || 6,
+  period: Number(t.period) || 30,
   iconType: t.iconType || t.icon_type || 'shield',
-  notes: t.notes || '',
+  notes: String(t.notes || ''),
   backupCodes: Array.isArray(t.backupCodes)
     ? t.backupCodes
     : (typeof t.backup_codes === 'string' ? JSON.parse(t.backup_codes || '[]') : []),
@@ -48,9 +48,65 @@ const normalizeToken = (t: any): Token => ({
   updatedAt: t.updatedAt || t.updated_at || new Date().toISOString(),
 });
 
+/**
+ * Robust equality check between two token lists.
+ * Returns true if both lists have identical tokens, properties, and ordering.
+ */
+export const areTokenListsEqual = (a: Token[], b: Token[]): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.length !== b.length) return false;
+
+  for (let i = 0; i < a.length; i++) {
+    const tA = a[i];
+    const tB = b[i];
+    if (
+      tA.id !== tB.id ||
+      tA.secretKey !== tB.secretKey ||
+      tA.accountName !== tB.accountName ||
+      tA.issuer !== tB.issuer ||
+      tA.categoryId !== tB.categoryId ||
+      tA.algorithm !== tB.algorithm ||
+      tA.digits !== tB.digits ||
+      tA.period !== tB.period ||
+      tA.iconType !== tB.iconType ||
+      (tA.notes || '') !== (tB.notes || '') ||
+      (tA.backupCodes?.length || 0) !== (tB.backupCodes?.length || 0) ||
+      JSON.stringify(tA.backupCodes || []) !== JSON.stringify(tB.backupCodes || [])
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+// Synchronously rehydrate initial state on web if local storage exists
+const getInitialTokens = (): Token[] => {
+  try {
+    const savedUser = storage.getSync<any>('fortress_auth_session_v1', null);
+    if (savedUser && savedUser.id) {
+      const savedTokens = storage.getSync<any[]>(getTokenStorageKey(savedUser.id), []);
+      if (Array.isArray(savedTokens) && savedTokens.length > 0) {
+        return savedTokens.map(normalizeToken);
+      }
+    }
+  } catch {}
+  return [];
+};
+
+const getInitialUserId = (): string | null => {
+  try {
+    const savedUser = storage.getSync<any>('fortress_auth_session_v1', null);
+    if (savedUser && savedUser.id) {
+      return savedUser.id;
+    }
+  } catch {}
+  return null;
+};
+
 export const useTokenStore = create<TokenState>((set, get) => ({
-  tokens: [],
-  currentUserId: null,
+  tokens: getInitialTokens(),
+  currentUserId: getInitialUserId(),
   searchQuery: '',
   selectedProvider: 'all',
   remainingSeconds: getRemainingSeconds(30),
@@ -82,10 +138,11 @@ export const useTokenStore = create<TokenState>((set, get) => ({
     };
 
     const next = [newToken, ...get().tokens];
+    // Immediately persist locally
     set({ tokens: next });
     await storage.set(getTokenStorageKey(userId), next);
 
-    // Try remote sync to Cloudflare Workers
+    // Try remote sync to Cloudflare Workers in background
     try {
       await fetchEncrypted(getApiUrl('/api/tokens'), {
         method: 'POST',
@@ -110,10 +167,11 @@ export const useTokenStore = create<TokenState>((set, get) => ({
       return t;
     });
 
+    // Immediately persist locally
     set({ tokens: next });
     await storage.set(getTokenStorageKey(userId), next);
 
-    // Sync remote
+    // Sync remote in background
     try {
       await fetchEncrypted(getApiUrl(`/api/tokens/${id}`), {
         method: 'PUT',
@@ -126,10 +184,11 @@ export const useTokenStore = create<TokenState>((set, get) => ({
   deleteToken: async (id: string) => {
     const userId = get().currentUserId || useAuthStore.getState().user?.id || 'usr_guest';
     const next = get().tokens.filter((t) => t.id !== id);
+    // Immediately persist locally
     set({ tokens: next });
     await storage.set(getTokenStorageKey(userId), next);
 
-    // Sync remote
+    // Sync remote in background
     try {
       await fetchEncrypted(getApiUrl(`/api/tokens/${id}?userId=${userId}`), {
         method: 'DELETE',
@@ -142,7 +201,7 @@ export const useTokenStore = create<TokenState>((set, get) => ({
   },
 
   loadTokens: async (userId?: string) => {
-    const activeUserId = userId || get().currentUserId;
+    const activeUserId = userId || get().currentUserId || useAuthStore.getState().user?.id;
     set({ currentUserId: activeUserId || null });
 
     if (!activeUserId) {
@@ -151,21 +210,36 @@ export const useTokenStore = create<TokenState>((set, get) => ({
     }
 
     const storageKey = getTokenStorageKey(activeUserId);
-    let saved = await storage.get<Token[]>(storageKey, []);
 
-    // Try fetch remote tokens from Cloudflare D1
+    // 1. Immediately read from local storage so tokens are accessible offline and without waiting for network
+    const localData = await storage.get<Token[]>(storageKey, []);
+    const localTokens = (localData || []).map(normalizeToken);
+
+    // Immediately show local tokens to ensure zero latency and offline availability
+    const currentInMemory = get().tokens;
+    if (currentInMemory.length === 0 || !areTokenListsEqual(currentInMemory, localTokens)) {
+      set({ tokens: localTokens });
+    }
+
+    // 2. In the background, fetch remote tokens from Cloudflare D1
     try {
       const res = await fetchEncrypted(getApiUrl(`/api/tokens?userId=${activeUserId}`));
       if (res.ok) {
-        const remoteTokens = await res.json();
-        if (Array.isArray(remoteTokens) && remoteTokens.length > 0) {
-          saved = remoteTokens.map(normalizeToken);
-          await storage.set(storageKey, saved);
+        const remoteData = await res.json();
+        if (Array.isArray(remoteData)) {
+          const serverTokens = remoteData.map(normalizeToken);
+          const current = get().tokens;
+
+          // Only dynamically update local tokens and storage if server data is inconsistent!
+          if (!areTokenListsEqual(current, serverTokens)) {
+            set({ tokens: serverTokens });
+            await storage.set(storageKey, serverTokens);
+          }
         }
       }
-    } catch (_) {}
-
-    set({ tokens: (saved || []).map(normalizeToken) });
+    } catch (err) {
+      // Offline / network failure: keep local cached tokens seamlessly
+    }
   },
 
   refreshTokens: async () => {
@@ -177,32 +251,19 @@ export const useTokenStore = create<TokenState>((set, get) => ({
       if (res.ok) {
         const remoteTokens = await res.json();
         if (Array.isArray(remoteTokens)) {
-          const normalized = remoteTokens.map(normalizeToken);
+          const serverTokens = remoteTokens.map(normalizeToken);
           const current = get().tokens;
 
-          // Check if tokens changed seamlessly
-          const isDifferent =
-            normalized.length !== current.length ||
-            normalized.some((nt, idx) => {
-              const ct = current[idx];
-              return (
-                !ct ||
-                nt.id !== ct.id ||
-                nt.secretKey !== ct.secretKey ||
-                nt.accountName !== ct.accountName ||
-                nt.issuer !== ct.issuer ||
-                nt.categoryId !== ct.categoryId
-              );
-            });
-
-          if (isDifferent) {
-            set({ tokens: normalized });
+          // Only dynamically update if inconsistent
+          if (!areTokenListsEqual(current, serverTokens)) {
+            set({ tokens: serverTokens });
             const storageKey = getTokenStorageKey(activeUserId);
-            await storage.set(storageKey, normalized);
+            await storage.set(storageKey, serverTokens);
           }
         }
       }
     } catch (_) {
+      // Network error / offline: local tokens remain untouched
     } finally {
       set({ isRefreshing: false });
     }
