@@ -37,6 +37,10 @@
 
 ---
 
+### First vault verification
+
+Use a new isolated account and a disposable TOTP test secret from your own test service. Add by the supported otpauth URI/manual entry, verify generated code against the test service within its 30-second window, lock/reopen vault and confirm synchronization only on authorized devices. Keep master password, original secrets and recovery material outside Git/issues/screenshots. Time drift is a common cause of incorrect codes: check system clock. If sync fails, confirm your own API and account, never disable authentication. Biometric unlock is described as simulated; do not assume hardware-backed protection or independent security audit. Never move the only copy of an important 2FA secret until export/restore is verified in a disposable test. Existing database and encryption credentials must be preserved; schema initialization is only for newly created isolated storage.
+
 ### 🚀 Deploy to Cloudflare
 
 [![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/NornsInteractive/2fa-auth)
@@ -235,6 +239,10 @@ Copyright © 2026 Norns Interactive.
 - 📋 **恢复码管理** — 一键复制提供商备份恢复码
 
 ---
+
+### 首次保险库验证
+
+使用新建独立测试账号，添加自己测试服务的临时 TOTP secret 或 otpauth URI；30 秒窗口内与测试服务核对，锁定并重新开启，确认只在授权设备上同步。主密码、原始密钥和恢复资料不得写进 Git/Issue/截图。验证码不符先核对系统时间，若同步失败核对自有 API 与账号，勿关闭认证。生物识别当前标为模拟，不能当作硬件安全或独立审计保证。迁移重要密钥之前先在临时环境核对备份和恢复，保持既有数据库及加密凭据，初始化只用于新建独立数据库。
 
 ### 🚀 一键部署到 Cloudflare
 
